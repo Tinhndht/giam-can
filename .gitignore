@@ -3,3 +3,6 @@ build/
 *.idsig
 *.zip
 *.keystore
+ios/www/
+ios/*.xcodeproj/
+ios/build/

@@ -1,0 +1,85 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # Bản chưa ký: cài bằng Sideloadly/AltStore với Apple ID miễn phí (hết hạn sau 7 ngày, cài lại để gia hạn).
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài XcodeGen
+        run: brew install xcodegen
+      - name: Chép app web vào project
+        run: rm -rf ios/www && mkdir ios/www && cp docs/*.html docs/*.js docs/*.json docs/*.png ios/www/ && rm -f ios/www/sw.js
+      - name: Sinh project Xcode
+        run: cd ios && xcodegen generate
+      - name: Build (không ký)
+        run: |
+          cd ios
+          xcodebuild -project VuaDu.xcodeproj -scheme VuaDu -configuration Release -sdk iphoneos \
+            -derivedDataPath build CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -20
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/VuaDu.app Payload/
+          zip -qry VuaDu-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VuaDu-unsigned-ipa
+          path: ios/VuaDu-unsigned.ipa
+      - name: Đăng lên trang Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-build-${{ github.run_number }}
+          name: "Vừa Đủ iOS (bản ${{ github.run_number }})"
+          body: |
+            File `VuaDu-unsigned.ipa`: cài lên iPhone bằng Sideloadly (Windows/Mac) với Apple ID miễn phí. Xem README.
+          files: ios/VuaDu-unsigned.ipa
+          make_latest: true
+
+  # Đẩy lên TestFlight: cần tài khoản Apple Developer (99 USD/năm).
+  # Bật bằng biến kho ENABLE_TESTFLIGHT=true và 4 secret: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64, APPLE_TEAM_ID.
+  testflight:
+    if: ${{ vars.ENABLE_TESTFLIGHT == 'true' }}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: rm -rf ios/www && mkdir ios/www && cp docs/*.html docs/*.js docs/*.json docs/*.png ios/www/ && rm -f ios/www/sw.js
+      - run: cd ios && xcodegen generate
+      - name: Ghi khóa App Store Connect
+        env:
+          KEY_B64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          mkdir -p ~/private_keys
+          echo "$KEY_B64" | base64 --decode > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+      - name: Archive và tải lên TestFlight
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cd ios
+          KEY=~/private_keys/AuthKey_$KEY_ID.p8
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER"
+          xcodebuild -project VuaDu.xcodeproj -scheme VuaDu -configuration Release -sdk iphoneos \
+            -archivePath build/VuaDu.xcarchive DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} $AUTH archive | tail -20
+          cat > ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/VuaDu.xcarchive -exportOptionsPlist ExportOptions.plist \
+            -exportPath build/export $AUTH
