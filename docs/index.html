@@ -516,7 +516,8 @@ function bindEx(){ bindChecks(); }
 function allPoints(){
   const pts = [];
   const st = S.weeks[0].start;
-  S.weeks.forEach(w=>{ pts.push({date:w.start, kg:w.startWeight}); if(w.endWeight) pts.push({date:w.endDate, kg:w.endWeight}); });
+  // cân cuối tuần = cân đầu tuần sau, nên chỉ cần điểm đầu mỗi tuần
+  S.weeks.forEach(w=>{ pts.push({date:w.start, kg:w.startWeight}); });
   Object.keys(S.logs||{}).forEach(d=>pts.push({date:d, kg:S.logs[d]}));
   const m = {}; pts.forEach(p=>{ m[p.date]=p.kg; });
   return Object.keys(m).sort().map(d=>({date:d, kg:m[d], x:diffDays(st,d)/7}));
