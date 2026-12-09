@@ -443,7 +443,7 @@ function viewMenu(){
   if(dayIdx===null){ const d = diffDays(w.start,t); dayIdx = clamp(d,0,6); }
   let h = checkinBanner();
   const tg = w.tg;
-  if(tg.floored) h += `<div class="note">Năng lượng đã chạm mức tối thiểu an toàn (${minKcal(S.profile)} kcal). Thời gian bạn chọn hơi ngắn; tốc độ giảm dự kiến khoảng ${r1(tg.expRate)} kg/tuần.</div>`;
+  if(!tg.maintenance && tg.expRate < tg.reqRate*0.95) h += `<div class="note">Để kịp thời hạn cần giảm ${r1(tg.reqRate)} kg/tuần, nhưng mức an toàn là khoảng ${r1(tg.expRate)} kg/tuần, nên bạn sẽ đạt mục tiêu muộn hơn dự định một chút.</div>`;
   h += `<div class="card"><h2>Mục tiêu mỗi ngày</h2><div class="stats">
     <div class="stat"><span>Năng lượng</span><b>${tg.kcal}</b> kcal</div>
     <div class="stat"><span>Dự kiến giảm</span><b>${tg.maintenance?"giữ cân":r1(tg.expRate)+" kg"}</b>${tg.maintenance?"":"/tuần"}</div>
@@ -686,8 +686,8 @@ function goalInfo(){
   if(remain<=0) h = `<div class="note ok">Bạn đã ở mức mục tiêu. App sẽ lập thực đơn giữ cân (${t.kcal} kcal/ngày).</div>`;
   else {
     const weeksNeed = Math.ceil(remain / Math.max(t.expRate,0.05));
-    if(t.reqRate > t.safeMax || t.floored)
-      h += `<div class="note">Muốn giảm ${r1(remain)} kg trong ${p.weeks-done} tuần cần ${r1(t.reqRate)} kg/tuần, nhanh hơn mức an toàn (${r1(t.safeMax)} kg/tuần, khoảng 1% cân nặng). App sẽ lập kế hoạch ở mức an toàn; dự kiến cần khoảng <b>${weeksNeed} tuần</b>.</div>`;
+    if(t.expRate < t.reqRate*0.95)
+      h += `<div class="note">Muốn giảm ${r1(remain)} kg trong ${p.weeks-done} tuần cần ${r1(t.reqRate)} kg/tuần. Mức an toàn với bạn là khoảng ${r1(t.expRate)} kg/tuần (không ăn dưới ${minKcal(p)} kcal, không cắt quá 25% nhu cầu, không giảm quá 1% cân nặng/tuần). App lập kế hoạch ở mức an toàn; dự kiến cần khoảng <b>${weeksNeed} tuần</b>. Tăng số buổi hoặc thời gian tập sẽ rút ngắn thời gian này.</div>`;
     h += `<div class="stats"><div class="stat"><span>Năng lượng cơ bản (BMR)</span><b>${t.bmr}</b> kcal</div><div class="stat"><span>Tiêu hao cả ngày (TDEE)</span><b>${t.tdee}</b> kcal</div>
       <div class="stat"><span>Ăn mỗi ngày</span><b>${t.kcal}</b> kcal</div><div class="stat"><span>Dự kiến giảm</span><b>${r1(t.expRate)}</b> kg/tuần</div></div>`;
   }
